@@ -1,0 +1,164 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STUDENT
+  SUPER_ADMIN
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ExamStatus {
+  PASS
+  FAIL
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String
+  name          String
+  role          Role     @default(STUDENT)
+  refreshToken  String?
+  emailVerified Boolean  @default(false)
+  otpCode       String?
+  otpExpiry     DateTime?
+  profilePic    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  examsCreated  Exam[]         @relation("CreatedExams")
+  results       Result[]
+  answers       StudentAnswer[]
+  proctorLogs   ProctorLog[]
+  notifications Notification[]
+}
+
+model Subject {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+
+  // Relations
+  questions Question[]
+}
+
+model Exam {
+  id              String   @id @default(uuid())
+  title           String
+  description     String?
+  durationMinutes Int
+  passingMarks    Int
+  isEnabled       Boolean  @default(true)
+  startTime       DateTime
+  endTime         DateTime
+  createdById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  createdBy   User            @relation("CreatedExams", fields: [createdById], onDelete: Cascade)
+  questions   Question[]
+  answers     StudentAnswer[]
+  results     Result[]
+  proctorLogs ProctorLog[]
+}
+
+model Question {
+  id             String     @id @default(uuid())
+  examId         String
+  questionText   String
+  optionA        String
+  optionB        String
+  optionC        String
+  optionD        String
+  correctOption  String     // "A", "B", "C", "D"
+  difficulty     Difficulty @default(MEDIUM)
+  subjectId      String
+  marks          Int        @default(1)
+  createdAt      DateTime   @default(now())
+
+  // Relations
+  exam    Exam            @relation(fields: [examId], onDelete: Cascade)
+  subject Subject         @relation(fields: [subjectId], onDelete: Restrict)
+  answers StudentAnswer[]
+}
+
+model StudentAnswer {
+  id             String   @id @default(uuid())
+  studentId      String
+  examId         String
+  questionId     String
+  selectedOption String?  // "A", "B", "C", "D" or null if skipped
+  isCorrect      Boolean?
+  autoSavedAt    DateTime @default(now())
+
+  // Relations
+  student  User     @relation(fields: [studentId], onDelete: Cascade)
+  exam     Exam     @relation(fields: [examId], onDelete: Cascade)
+  question Question @relation(fields: [questionId], onDelete: Cascade)
+
+  @@unique([studentId, examId, questionId])
+}
+
+model Result {
+  id             String     @id @default(uuid())
+  studentId      String
+  examId         String
+  totalMarks     Int
+  obtainedMarks  Int
+  correctAnswers Int
+  wrongAnswers   Int
+  percentage     Float
+  status         ExamStatus
+  rank           Int?
+  createdAt      DateTime   @default(now())
+
+  // Relations
+  student User @relation(fields: [studentId], onDelete: Cascade)
+  exam    Exam @relation(fields: [examId], onDelete: Cascade)
+
+  @@unique([studentId, examId])
+}
+
+model ProctorLog {
+  id            String   @id @default(uuid())
+  studentId     String
+  examId        String
+  timestamp     DateTime @default(now())
+  violationType String   // "Face Missing", "Multiple Faces", "Tab Switched", "Fullscreen Exit", "Looking Away", "Mobile Phone Detected", "Audio Detected"
+  screenshotUrl String?  // Base64 screenshot captured during proctoring
+  details       String?
+  createdAt     DateTime @default(now())
+
+  // Relations
+  student User @relation(fields: [studentId], onDelete: Cascade)
+  exam    Exam @relation(fields: [examId], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  // Relations
+  user User @relation(fields: [userId], onDelete: Cascade)
+}
